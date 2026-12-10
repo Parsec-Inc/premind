@@ -19,6 +19,15 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Roda `work` numa thread; o resultado chega pelo canal.
+pub fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> std::sync::mpsc::Receiver<T> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    receiver
+}
+
 /// Lê o arquivo como texto; ausente vira `None`.
 pub fn read_if_exists(path: &Path) -> Result<Option<String>> {
     match std::fs::read_to_string(path) {
@@ -34,9 +43,13 @@ pub fn home() -> Result<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from).context("variável HOME não definida")
 }
 
-/// Caminho do próprio executável.
+/// Caminho real do próprio executável, guardado na primeira chamada.
 pub fn current_exe() -> Result<PathBuf> {
-    std::env::current_exe().context("não foi possível achar o próprio executável")
+    static EXE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    // No Unix resolve links, como o do Homebrew; no Windows o caminho canônico ganharia o prefixo \\?\.
+    EXE.get_or_init(|| std::env::current_exe().and_then(|exe| if cfg!(unix) { std::fs::canonicalize(exe) } else { Ok(exe) }).ok())
+        .clone()
+        .context("não foi possível achar o próprio executável")
 }
 
 /// Acrescenta uma linha com data e hora ao log, ignorando falhas.

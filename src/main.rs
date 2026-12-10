@@ -3,14 +3,15 @@ mod daemon;
 mod platform;
 mod store;
 mod tui;
+mod update;
 mod utils;
 mod when;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use jiff::Timestamp;
 
-use constants::{APP_NAME, DEFAULT_NAG};
+use constants::DEFAULT_NAG;
 use store::Reminder;
 
 /// Lembretes pelo terminal que insistem até você confirmar com a senha.
@@ -57,10 +58,22 @@ enum Command {
     },
     /// Roda o daemon de notificações em primeiro plano, ou start/stop/status.
     Daemon { action: Option<DaemonAction> },
+    /// Atualiza para a versão mais nova publicada no GitHub.
+    Update,
     /// Inicia o daemon junto com a sessão gráfica.
     Install,
     /// Tira o daemon do autostart.
     Uninstall,
+}
+
+impl Command {
+    /// Este comando sobe o daemon e o autostart sozinho?
+    fn needs_daemon(&self) -> bool {
+        match self {
+            Command::Add { .. } | Command::Ls | Command::Ack { .. } | Command::Rm { .. } => true,
+            Command::Daemon { .. } | Command::Install | Command::Uninstall | Command::Update => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -78,7 +91,13 @@ fn main() {
 }
 
 fn run() -> Result<()> {
+    // Guarda o caminho do executável antes de qualquer atualização trocá-lo no disco.
+    let _ = utils::current_exe();
+    update::cleanup();
     let cli = Cli::parse_from(with_default_add(std::env::args().collect()));
+    if cli.command.as_ref().is_none_or(Command::needs_daemon) {
+        daemon::ensure();
+    }
     match cli.command {
         None => tui::run(),
         Some(Command::Add { text, when, nag }) => {
@@ -86,12 +105,10 @@ fn run() -> Result<()> {
             let reminder = store::add(&text, plan, when::duration(&nag)?)?;
             println!("✓ {} · {} ({}) · {}", reminder.text, reminder.countdown(Timestamp::now()), reminder.clock(), reminder.repeat_label());
             println!("  senha: {}", reminder.phrase);
-            warn_if_daemon_stopped();
             Ok(())
         }
         Some(Command::Ls) => {
             print_list(&store::load()?);
-            warn_if_daemon_stopped();
             Ok(())
         }
         Some(Command::Ack { phrase }) => {
@@ -116,12 +133,25 @@ fn run() -> Result<()> {
             println!("{}", daemon::running().map_or("daemon parado".into(), |pid| format!("daemon ativo (pid {pid})")));
             Ok(())
         }
+        Some(Command::Update) => {
+            if !update::enabled() {
+                bail!("esta build não se atualiza sozinha (build de desenvolvimento)");
+            }
+            let Some(offer) = update::check()? else {
+                println!("já está na versão mais nova ({})", update::current());
+                return Ok(());
+            };
+            println!("baixando a {}...", offer.version());
+            update::install(&offer)?;
+            println!("✓ atualizado para {}", offer.version());
+            Ok(())
+        }
         Some(Command::Install) => {
-            println!("autostart registrado em {}", platform::install()?.display());
+            println!("autostart registrado em {}", daemon::install()?.display());
             daemon::start()
         }
         Some(Command::Uninstall) => {
-            match platform::uninstall()? {
+            match daemon::uninstall()? {
                 Some(file) => println!("autostart removido de {}", file.display()),
                 None => println!("o autostart não estava registrado"),
             }
@@ -150,12 +180,6 @@ fn print_list(reminders: &[Reminder]) {
     for r in reminders {
         let mark = if r.ringing(now) { "●" } else { " " };
         println!("{:<22} {mark}{:<19} {:<12} {:<14} {}", r.phrase, r.countdown(now), r.clock(), r.repeat_label(), r.text);
-    }
-}
-
-fn warn_if_daemon_stopped() {
-    if daemon::running().is_none() {
-        eprintln!("aviso: o daemon está parado, nada será notificado. Rode `{APP_NAME} daemon start` ou `{APP_NAME} install`.");
     }
 }
 

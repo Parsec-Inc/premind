@@ -1,3 +1,4 @@
+use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
 use jiff::{Timestamp, Zoned};
@@ -9,6 +10,8 @@ use ratatui::widgets::TableState;
 use crate::constants::{BAD, DEFAULT_NAG, OK, REFRESH_EVERY, STATUS_FOR};
 use crate::daemon;
 use crate::store::{self, Reminder};
+use crate::update::{self, Offer};
+use crate::utils::in_background;
 use crate::when;
 
 /// Rótulos dos campos do modal de adicionar.
@@ -25,6 +28,7 @@ pub enum Modal {
     Add { fields: [String; ADD_FIELDS.len()], focus: usize },
     Ack { phrase: String },
     Delete,
+    Update(Offer),
 }
 
 pub struct App {
@@ -37,6 +41,12 @@ pub struct App {
     pub clock: Instant,
     /// Área das linhas da lista, para o clique.
     pub rows_area: Rect,
+    /// Versão nova publicada, quando houver.
+    pub update: Option<Offer>,
+    /// Atualizou e precisa reabrir com o binário novo.
+    pub restart: bool,
+    update_check: Option<Receiver<anyhow::Result<Option<Offer>>>>,
+    update_job: Option<Receiver<anyhow::Result<()>>>,
     loaded_at: Instant,
 }
 
@@ -44,6 +54,9 @@ impl App {
     pub fn new() -> Self {
         let mut app = Self::with(Vec::new());
         app.reload();
+        if update::enabled() {
+            app.update_check = Some(in_background(update::check));
+        }
         app
     }
 
@@ -58,6 +71,10 @@ impl App {
             quit: false,
             clock: Instant::now(),
             rows_area: Rect::default(),
+            update: None,
+            restart: false,
+            update_check: None,
+            update_job: None,
             loaded_at: Instant::now(),
         }
     }
@@ -72,6 +89,21 @@ impl App {
     pub fn refresh(&mut self) {
         if self.loaded_at.elapsed() >= REFRESH_EVERY {
             self.reload();
+        }
+        if let Some(Ok(result)) = self.update_check.as_ref().map(Receiver::try_recv) {
+            self.update_check = None;
+            // Falha na busca não incomoda: a TUI só mostra quando há versão nova.
+            self.update = result.ok().flatten();
+        }
+        if let Some(Ok(result)) = self.update_job.as_ref().map(Receiver::try_recv) {
+            self.update_job = None;
+            match result {
+                Ok(()) => {
+                    self.restart = true;
+                    self.quit = true;
+                }
+                Err(err) => self.say(format!("atualização falhou: {err:#}"), BAD),
+            }
         }
         if self.status.as_ref().is_some_and(|s| s.at.elapsed() >= STATUS_FOR) {
             self.status = None;
@@ -136,6 +168,7 @@ impl App {
             KeyCode::Enter if self.selected().is_some() => self.modal = Some(Modal::Ack { phrase: String::new() }),
             KeyCode::Char('d') | KeyCode::Delete if self.selected().is_some() => self.modal = Some(Modal::Delete),
             KeyCode::Char('B') => self.toggle_daemon(),
+            KeyCode::Char('U') if self.update_job.is_none() => self.modal = self.update.clone().map(Modal::Update),
             _ => {}
         }
     }
@@ -146,6 +179,12 @@ impl App {
             (_, KeyCode::Esc) | (Modal::Help, _) | (Modal::Delete, KeyCode::Char('n')) => None,
             (Modal::Delete, KeyCode::Char('s')) => {
                 self.delete();
+                None
+            }
+            (Modal::Update(_), KeyCode::Char('n')) => None,
+            (Modal::Update(offer), KeyCode::Char('s')) => {
+                self.say(format!("baixando a {}...", offer.version()), OK);
+                self.update_job = Some(in_background(move || update::install(&offer)));
                 None
             }
             (Modal::Add { fields, focus }, KeyCode::Tab | KeyCode::Down) => Some(Modal::Add { fields, focus: (focus + 1) % count }),

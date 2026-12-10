@@ -111,10 +111,13 @@ jobs:
         with:
           tool: cargo-deb
 
-      - name: Build
+      # premind-linux e premind-windows.exe com .sig (a atualização automática só aceita assinadas)
+      - name: Build and sign
+        env:
+          PREMIND_RELEASE_KEY: ${{ secrets.PREMIND_RELEASE_KEY }}
         run: |
-          ./scripts/build-dist.sh
-          test -s dist/premind-windows.exe
+          ./scripts/with-release-key.sh ./scripts/build-dist.sh
+          test -s dist/premind-windows.exe.sig
 
       - name: Package
         run: ./scripts/package.sh deb rpm aur

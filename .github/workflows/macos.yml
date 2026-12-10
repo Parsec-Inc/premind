@@ -39,7 +39,7 @@ jobs:
           name: macos
           path: dist/premind-macos
 
-  # empacota no Linux (sha256sum e gh garantidos), monta a fórmula e anexa à release
+  # assina no Linux (a chave não vai para o runner do Mac), monta a fórmula e anexa à release
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -57,8 +57,14 @@ jobs:
           name: macos
           path: dist
 
-      - name: Package
-        run: ./scripts/package.sh brew
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Sign and package
+        env:
+          PREMIND_RELEASE_KEY: ${{ secrets.PREMIND_RELEASE_KEY }}
+        run: |
+          ./scripts/with-release-key.sh cargo run -q --release --example release -- sign macos "$VERSION" dist/premind-macos
+          ./scripts/package.sh brew
 
       # SHA256SUMS sobe por último e é refeito sem as linhas do Mac: rodar de novo conserta um upload pela metade
       - name: Upload to the release
@@ -67,8 +73,8 @@ jobs:
         run: |
           cd dist
           gh release download "$VERSION" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O sums.release
-          files=(premind-macos *.tar.gz)
-          { grep -v -e ' premind-macos$' -e '-macos-universal\.tar\.gz$' sums.release || true; sha256sum -- "${files[@]}"; } > SHA256SUMS
+          files=(premind-macos premind-macos.sig *.tar.gz)
+          { grep -v -e ' premind-macos$' -e ' premind-macos\.sig$' -e '-macos-universal\.tar\.gz$' sums.release || true; sha256sum -- "${files[@]}"; } > SHA256SUMS
           gh release upload "$VERSION" -R "$GITHUB_REPOSITORY" --clobber -- "${files[@]}"
           gh release upload "$VERSION" -R "$GITHUB_REPOSITORY" --clobber -- SHA256SUMS
 

@@ -39,6 +39,9 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         None => Span::styled("○ daemon parado · B inicia", Style::new().fg(WARN)),
     };
     let mut spans = vec![Span::styled(format!(" {APP_NAME} "), Style::new().fg(ACCENT).bold()), Span::raw(" "), daemon];
+    if let Some(offer) = &app.update {
+        spans.push(Span::styled(format!("  ↑ {} disponível · U atualiza", offer.version()), Style::new().fg(ACCENT)));
+    }
     if ringing > 0 {
         spans.push(Span::styled(format!("  ● {ringing} tocando"), Style::new().fg(pulse(app)).bold()));
     }
@@ -116,6 +119,10 @@ fn draw_modal(frame: &mut Frame, full: Rect, app: &App) {
             let text = app.selected().map_or(String::new(), |r| r.text.clone());
             let lines = vec![Line::from(Span::styled(text, Style::new().bold())), Line::from(""), input_line("senha", phrase, true)];
             ("confirmar lembrete", lines, "Enter confirma · Esc cancela")
+        }
+        Modal::Update(offer) => {
+            let lines = vec![Line::from(format!("Atualizar de {} para {}? A premind reabre sozinha.", crate::update::current(), offer.version()))];
+            ("atualizar?", lines, "sim (s) · não (n)")
         }
         Modal::Delete => {
             let text = app.selected().map_or(String::new(), |r| r.text.clone());
