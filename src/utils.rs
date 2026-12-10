@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
 
-use crate::constants::{APP_NAME, LOG_FILE, NOTIFY_TITLE};
+use crate::constants::{APP_NAME, LOG_FILE, NOTIFY_SOUND, NOTIFY_TITLE};
 
 /// Diretório XDG base, com fallback relativo ao home.
 fn xdg_base(var: &str, fallback: &str) -> Result<PathBuf> {
@@ -68,8 +68,10 @@ pub fn log(message: &str) {
     let _ = writeln!(file, "[{now}] {message}");
 }
 
-/// Mostra notificação crítica; devolve o id dela.
+/// Mostra notificação crítica com som; devolve o id dela.
 pub fn notify(body: &str) -> Option<u32> {
+    // O som sai daqui porque nem todo servidor de notificação toca o próprio.
+    spawn_quiet(Command::new("canberra-gtk-play").args(["--id", NOTIFY_SOUND, "--description", APP_NAME]));
     let output = Command::new("notify-send")
         .args(["--app-name", APP_NAME, "--urgency", "critical", "--print-id", NOTIFY_TITLE, body])
         .stdin(Stdio::null())
@@ -82,11 +84,17 @@ pub fn notify(body: &str) -> Option<u32> {
 /// Fecha a notificação na área de trabalho, sem esperar nem falhar.
 pub fn close_notification(id: Option<u32>) {
     let Some(id) = id else { return };
-    let _ = Command::new("gdbus")
-        .args(["call", "--session", "--dest", "org.freedesktop.Notifications"])
-        .args(["--object-path", "/org/freedesktop/Notifications"])
-        .args(["--method", "org.freedesktop.Notifications.CloseNotification", &id.to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    spawn_quiet(
+        Command::new("gdbus")
+            .args(["call", "--session", "--dest", "org.freedesktop.Notifications"])
+            .args(["--object-path", "/org/freedesktop/Notifications"])
+            .args(["--method", "org.freedesktop.Notifications.CloseNotification", &id.to_string()]),
+    );
+}
+
+/// Roda o comando sem esperar nem falhar, recolhendo o processo numa thread.
+fn spawn_quiet(command: &mut Command) {
+    if let Ok(mut child) = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        std::thread::spawn(move || child.wait());
+    }
 }
