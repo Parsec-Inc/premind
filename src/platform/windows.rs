@@ -99,24 +99,31 @@ pub fn terminate(pid: u32) -> Result<()> {
     Ok(())
 }
 
-/// Troca com privilégio pelo UAC: um .cmd na pasta temporária, aberto pelo PowerShell.
-pub fn elevated_swap(binary: &Path, exe: &Path, staging: &Path) -> std::io::Result<Command> {
-    let script = staging.join("swap.cmd");
-    std::fs::write(&script, swap_script(binary, exe))?;
+/// Troca com privilégio pelo UAC, com uma linha do cmd aberta pelo PowerShell.
+pub fn elevated_swap(binary: &Path, exe: &Path, sha256: &str) -> Command {
+    // Linha inline: um .cmd na pasta temporária poderia ser trocado antes do UAC.
     let mut command = hidden_powershell();
     command
         .arg("-Command")
-        .arg("$p = Start-Process -FilePath $env:PREMIND_SWAP -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode")
-        .env("PREMIND_SWAP", &script);
-    Ok(command)
+        .arg("$p = Start-Process -FilePath cmd.exe -ArgumentList $env:PREMIND_SWAP -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode")
+        .env("PREMIND_SWAP", format!("/d /s /c \"{}\"", swap_command(binary, exe, sha256)));
+    command
 }
 
-/// Passos .cmd que tiram o exe rodando do caminho e copiam o novo.
-fn swap_script(binary: &Path, exe: &Path) -> String {
-    let quote = |p: &Path| format!("\"{}\"", p.display().to_string().replace('%', "%%"));
-    let old = quote(&with_suffix(exe, ".old"));
+/// Copia a build para junto do exe, confere o sha256 lá e troca, voltando o antigo se falhar.
+fn swap_command(binary: &Path, exe: &Path, sha256: &str) -> String {
+    // shortcut: `%` no caminho seria expandido pelo cmd; trocar por um .cmd protegido se aparecer caso real.
+    let quote = |p: &Path| format!("\"{}\"", p.display());
+    let (old, fresh) = (quote(&with_suffix(exe, ".old")), quote(&with_suffix(exe, ".new")));
     let (binary, exe) = (quote(binary), quote(exe));
-    format!("@echo off\r\ndel /f /q {old} 2>nul\r\nmove /y {exe} {old} >nul || exit /b 1\r\ncopy /y {binary} {exe} >nul || (move /y {old} {exe} >nul & exit /b 1)\r\n")
+    [
+        format!("copy /y {binary} {fresh} >nul || exit 1"),
+        format!("(certutil -hashfile {fresh} SHA256 | findstr /i /x {sha256} >nul || (del /f /q {fresh} & exit 1))"),
+        format!("del /f /q {old} 2>nul"),
+        format!("move /y {exe} {old} >nul || exit 1"),
+        format!("move /y {fresh} {exe} >nul || (move /y {old} {exe} >nul & exit 1)"),
+    ]
+    .join(" & ")
 }
 
 fn reg(args: &[&str]) -> Result<bool> {
@@ -150,9 +157,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn swap_keeps_old_exe_on_copy_failure() {
-        let script = swap_script(Path::new(r"C:\t\premind"), Path::new(r"C:\P\premind.exe"));
-        assert!(script.contains(r#"move /y "C:\P\premind.exe" "C:\P\premind.exe.old""#));
-        assert!(script.contains(r#"(move /y "C:\P\premind.exe.old" "C:\P\premind.exe" >nul & exit /b 1)"#));
+    fn swap_checks_hash_and_restores_old_exe() {
+        let line = swap_command(Path::new(r"C:\t\premind"), Path::new(r"C:\P\premind.exe"), "ab12");
+        assert!(line.contains(r#"certutil -hashfile "C:\P\premind.exe.new" SHA256 | findstr /i /x ab12"#));
+        assert!(line.contains(r#"(move /y "C:\P\premind.exe.old" "C:\P\premind.exe" >nul & exit 1)"#));
     }
 }

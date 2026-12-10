@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, bail};
 use jiff::civil::{Date, Time};
+use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Span, SpanRelativeTo, Timestamp, Zoned};
 
 /// Primeiro disparo e repetição de um lembrete.
@@ -41,6 +42,15 @@ pub fn parse(tokens: &[String], now: &Zoned) -> Result<Plan> {
         (None, None, None) => bail!("diga quando: 14:30, in 20m ou each 3h"),
     };
     Ok(Plan { due, every })
+}
+
+/// Próximo disparo; intervalos de dias inteiros mantêm o horário local mesmo no horário de verão.
+pub fn advance(due: Timestamp, every: SignedDuration, tz: &TimeZone) -> Result<Timestamp> {
+    let day = SignedDuration::from_hours(24).as_secs();
+    if every.as_secs() % day != 0 {
+        return Ok(due + every);
+    }
+    Ok(due.to_zoned(tz.clone()).checked_add(Span::new().days(every.as_secs() / day))?.timestamp())
 }
 
 /// Lê uma duração; dias contam como vinte e quatro horas.
@@ -105,6 +115,15 @@ mod tests {
 
     fn at(text: &str) -> Timestamp {
         format!("{text}-03:00[America/Sao_Paulo]").parse::<Zoned>().unwrap().timestamp()
+    }
+
+    #[test]
+    fn daily_repeat_keeps_local_time_across_dst() {
+        let tz = TimeZone::get("America/New_York").unwrap();
+        let due: Timestamp = "2027-03-13T09:00:00-05:00".parse().unwrap();
+        let next = advance(due, SignedDuration::from_hours(24), &tz).unwrap();
+        assert_eq!(next, "2027-03-14T09:00:00-04:00".parse::<Timestamp>().unwrap());
+        assert_eq!(advance(due, SignedDuration::from_hours(3), &tz).unwrap(), due + SignedDuration::from_hours(3));
     }
 
     #[test]

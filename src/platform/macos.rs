@@ -72,16 +72,16 @@ pub fn uninstall() -> Result<Option<PathBuf>> {
 }
 
 /// Troca com privilégio pelo pedido de senha de administrador do AppleScript.
-pub fn elevated_swap(binary: &Path, exe: &Path, _staging: &Path) -> std::io::Result<Command> {
+pub fn elevated_swap(binary: &Path, exe: &Path, sha256: &str) -> Command {
     let script = [
         "on run argv",
-        r#"do shell script "/bin/sh -c " & quoted form of (system attribute "PREMIND_SWAP") & " " & (system attribute "PREMIND_ARGV0") & " " & quoted form of (item 1 of argv) & " " & quoted form of (item 2 of argv) with administrator privileges"#,
+        r#"do shell script "/bin/sh -c " & quoted form of (system attribute "PREMIND_SWAP") & " " & (system attribute "PREMIND_ARGV0") & " " & quoted form of (item 1 of argv) & " " & quoted form of (item 2 of argv) & " " & quoted form of (item 3 of argv) with administrator privileges"#,
         "end run",
     ];
     let mut command = Command::new("osascript");
     for line in script {
         command.args(["-e", line]);
     }
-    command.args([binary, exe]).env("PREMIND_SWAP", ELEVATED_SWAP).env("PREMIND_ARGV0", UPDATE_STAGING);
-    Ok(command)
+    command.args([binary, exe]).arg(sha256).env("PREMIND_SWAP", ELEVATED_SWAP).env("PREMIND_ARGV0", UPDATE_STAGING);
+    command
 }

@@ -10,6 +10,7 @@ URL:            https://github.com/Parsec-Inc/premind
 Source0:        premind-linux
 ExclusiveArch:  x86_64
 Requires:       /usr/bin/notify-send
+Requires:       curl
 Recommends:     (/usr/bin/canberra-gtk-play or /usr/bin/pw-play or /usr/bin/paplay)
 
 %description

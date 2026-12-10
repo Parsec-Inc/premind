@@ -43,11 +43,11 @@ pub fn home() -> Result<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from).context("variável HOME não definida")
 }
 
-/// Caminho real do próprio executável, guardado na primeira chamada.
+/// Caminho do próprio executável como foi chamado, guardado na primeira chamada.
 pub fn current_exe() -> Result<PathBuf> {
     static EXE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-    // No Unix resolve links, como o do Homebrew; no Windows o caminho canônico ganharia o prefixo \\?\.
-    EXE.get_or_init(|| std::env::current_exe().and_then(|exe| if cfg!(unix) { std::fs::canonicalize(exe) } else { Ok(exe) }).ok())
+    // Sem resolver links: no macOS o Homebrew chama por um link, e o autostart precisa dele, não da pasta da versão.
+    EXE.get_or_init(|| std::env::current_exe().ok())
         .clone()
         .context("não foi possível achar o próprio executável")
 }
