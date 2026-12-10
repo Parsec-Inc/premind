@@ -18,3 +18,12 @@ libc = "0.2"
 [profile.release]
 strip = true
 lto = true
+
+[package.metadata.deb]
+maintainer = "Parsec-Inc <noreply@github.com>"
+section = "utils"
+depends = "libnotify-bin"
+recommends = "gnome-session-canberra | pipewire-bin | pulseaudio-utils"
+priority = "optional"
+extended-description = "Lembretes pelo terminal (CLI e TUI). Quando vence, notifica de novo a cada intervalo até você confirmar com a senha de duas palavras."
+assets = [["dist/premind-linux", "usr/bin/premind", "755"]]

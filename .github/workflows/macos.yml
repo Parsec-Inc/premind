@@ -1,0 +1,103 @@
+name: macOS
+
+# Disparado pela release depois que ela sai: a fila de runner Mac não segura as outras
+# plataformas nem a próxima release. Para refazer, "Re-run failed jobs" ou rodar à mão.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Tag da release
+        required: true
+
+concurrency:
+  group: macos-${{ inputs.version }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build universal
+        run: ./scripts/package.sh macos
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/premind-macos
+
+  # empacota no Linux (sha256sum e gh garantidos), monta a fórmula e anexa à release
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: dist
+
+      - name: Package
+        run: ./scripts/package.sh brew
+
+      # SHA256SUMS sobe por último e é refeito sem as linhas do Mac: rodar de novo conserta um upload pela metade
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          gh release download "$VERSION" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O sums.release
+          files=(premind-macos *.tar.gz)
+          { grep -v -e ' premind-macos$' -e '-macos-universal\.tar\.gz$' sums.release || true; sha256sum -- "${files[@]}"; } > SHA256SUMS
+          gh release upload "$VERSION" -R "$GITHUB_REPOSITORY" --clobber -- "${files[@]}"
+          gh release upload "$VERSION" -R "$GITHUB_REPOSITORY" --clobber -- SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: brew
+          path: dist/brew/
+
+  homebrew:
+    needs: publish
+    if: ${{ vars.PUBLISH_BREW == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: brew
+          path: brew
+
+      # HOMEBREW_TAP_TOKEN: PAT com escrita em Parsec-Inc/homebrew-tap
+      - name: Atualiza a fórmula no tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/Parsec-Inc/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          cp brew/premind.rb tap/Formula/premind.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/premind.rb
+          git diff --cached --quiet || { git commit -m "premind $VERSION" && git push; }

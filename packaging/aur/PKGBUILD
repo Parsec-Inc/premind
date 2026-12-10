@@ -1,0 +1,18 @@
+# AUR premind-bin: o binário estático da release (scripts/package.sh aur troca @VERSION@).
+pkgname=premind-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Lembretes pelo terminal que insistem até você confirmar"
+arch=('x86_64')
+url="https://github.com/Parsec-Inc/premind"
+license=('LicenseRef-Proprietary')
+provides=('premind')
+conflicts=('premind')
+depends=('libnotify')
+optdepends=('libcanberra: som dos avisos' 'pipewire: som dos avisos (pw-play), alternativa')
+source=("premind-$pkgver::$url/releases/download/$pkgver/premind-linux")
+sha256sums=('SKIP')
+
+package() {
+    install -Dm755 "premind-$pkgver" "$pkgdir/usr/bin/premind"
+}
