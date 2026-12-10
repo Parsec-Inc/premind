@@ -25,6 +25,7 @@ struct Cli {
 const EXAMPLES: &str = "Exemplos:
   premind \"fazer deploy da api do dash\" 14:30
   premind \"beber água\" each 1h --nag 5m
+  premind \"standup\" each 1d 9:00
   premind \"reunião\" amanha 9:00
   premind \"pagar boleto\" 24/12 10:00
   premind \"tirar o bolo\" in 40m
