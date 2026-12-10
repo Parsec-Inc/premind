@@ -175,7 +175,7 @@ mod tests {
 
     fn app() -> App {
         let reminder = Reminder {
-            text: "fazer deploy da api do dash".into(),
+            text: "fazer deploy da api".into(),
             phrase: "batata peixe".into(),
             due: Timestamp::now() - SignedDuration::from_mins(5),
             every: Some(SignedDuration::from_hours(3)),
@@ -199,7 +199,7 @@ mod tests {
     fn delete_asks_and_n_cancels() {
         let mut app = app();
         app.on_key(KeyEvent::from(KeyCode::Char('d')));
-        assert!(screen(&mut app).contains("Apagar \"fazer deploy da api do dash\"?"));
+        assert!(screen(&mut app).contains("Apagar \"fazer deploy da api\"?"));
         app.on_key(KeyEvent::from(KeyCode::Char('n')));
         assert!(app.modal.is_none());
         assert_eq!(app.reminders.len(), 1);
