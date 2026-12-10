@@ -1,0 +1,18 @@
+[package]
+name = "premind"
+version = "0.1.0"
+edition = "2024"
+description = "Lembretes pelo terminal que insistem até você confirmar com a senha"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+jiff = { version = "0.2", features = ["serde"] }
+libc = "0.2"
+ratatui = "0.29"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+strip = true
+lto = true

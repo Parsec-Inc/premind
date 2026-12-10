@@ -1,0 +1,112 @@
+use std::time::Duration;
+
+use ratatui::style::Color;
+
+/// Nome do programa, usado nos caminhos e nas notificações.
+pub const APP_NAME: &str = "premind";
+/// Arquivo com os lembretes dentro do diretório de estado.
+pub const STORE_FILE: &str = "reminders.json";
+/// Arquivo de trava que serializa as escritas no armazenamento.
+pub const LOCK_FILE: &str = "reminders.lock";
+/// Arquivo de log dentro do diretório de estado.
+pub const LOG_FILE: &str = "premind.log";
+/// Arquivo com o pid do daemon no diretório de runtime.
+pub const PID_FILE: &str = "daemon.pid";
+/// Marcador de início do bloco de autostart.
+pub const BLOCK_BEGIN: &str = ">>> premind >>>";
+/// Marcador de fim do bloco de autostart.
+pub const BLOCK_END: &str = "<<< premind <<<";
+
+/// Título das notificações.
+pub const NOTIFY_TITLE: &str = "⏰ Lembrete";
+/// Intervalo padrão entre notificações de um lembrete vencido.
+pub const DEFAULT_NAG: &str = "1m";
+/// Intervalo entre as checagens do daemon.
+pub const TICK: Duration = Duration::from_secs(5);
+/// Tempo esperando o daemon subir ou sair.
+pub const DAEMON_GRACE: Duration = Duration::from_secs(3);
+/// Intervalo entre as checagens de que o daemon subiu ou saiu.
+pub const DAEMON_POLL: Duration = Duration::from_millis(50);
+
+/// Intervalo entre quadros com algo tocando.
+pub const FRAME: Duration = Duration::from_millis(100);
+/// Intervalo entre quadros com a tela parada.
+pub const IDLE_FRAME: Duration = Duration::from_millis(250);
+/// Intervalo entre releituras do armazenamento na TUI.
+pub const REFRESH_EVERY: Duration = Duration::from_secs(1);
+/// Tempo que a mensagem fica na barra de status.
+pub const STATUS_FOR: Duration = Duration::from_secs(6);
+/// Período do pulso dos lembretes tocando.
+pub const PULSE_PERIOD: Duration = Duration::from_millis(1200);
+
+/// Largura do modal de ajuda.
+pub const HELP_WIDTH: u16 = 80;
+/// Largura dos demais modais.
+pub const MODAL_WIDTH: u16 = 72;
+/// Largura dos rótulos dos campos.
+pub const LABEL_WIDTH: usize = 16;
+/// Largura da coluna de estado.
+pub const STATE_WIDTH: u16 = 3;
+/// Largura da coluna do próximo disparo.
+pub const WHEN_WIDTH: u16 = 16;
+/// Largura da coluna de repetição.
+pub const REPEAT_WIDTH: u16 = 14;
+/// Largura da coluna da senha.
+pub const PHRASE_WIDTH: u16 = 22;
+
+/// Cor de destaque.
+pub const ACCENT: Color = Color::Cyan;
+/// Cor de texto secundário.
+pub const MUTED: Color = Color::DarkGray;
+/// Cor de sucesso.
+pub const OK: Color = Color::Green;
+/// Cor de erro.
+pub const BAD: Color = Color::Red;
+/// Cor de aviso.
+pub const WARN: Color = Color::Yellow;
+/// Fundo da linha selecionada.
+pub const SELECTED_BG: Color = Color::Rgb(40, 46, 60);
+/// Ponto baixo do pulso de alerta.
+pub const RED_LOW: (u8, u8, u8) = (120, 40, 40);
+/// Ponto alto do pulso de alerta.
+pub const RED_HIGH: (u8, u8, u8) = (255, 110, 110);
+
+/// Palavras das senhas: comuns, sem acento e fáceis de digitar.
+pub const WORDS: &[&str] = &[
+    "abacate", "abelha", "agua", "alface", "amora", "anel", "areia", "arroz", "avestruz", "azeite",
+    "balde", "banana", "barco", "batata", "bigode", "bola", "bolo", "bota", "cabra", "cadeira",
+    "caju", "cama", "caneca", "caneta", "carro", "casa", "cavalo", "cebola", "cenoura", "cereja",
+    "chave", "chuva", "cobra", "coco", "coelho", "copo", "corda", "coruja", "dado", "dente",
+    "escada", "espelho", "faca", "farol", "fita", "flor", "foca", "fogo", "folha", "formiga",
+    "garfo", "gato", "gelo", "girafa", "goiaba", "grilo", "janela", "jarra", "lago", "lapis",
+    "leite", "leque", "limao", "lobo", "lua", "macaco", "manga", "mapa", "mesa", "milho",
+    "mochila", "moeda", "morango", "mosca", "navio", "neve", "ninho", "nuvem", "ovo", "padaria",
+    "panela", "pato", "peixe", "pena", "pera", "pipoca", "pirata", "polvo", "ponte", "porta",
+    "prato", "queijo", "raposa", "rato", "relogio", "rio", "roda", "sapato", "sapo", "sino",
+    "sol", "sopa", "tatu", "tigre", "tijolo", "tomate", "trem", "trigo", "tucano", "uva",
+    "vaca", "vela", "vento", "violao", "xicara", "zebra",
+];
+
+/// Texto da ajuda.
+pub const HELP: &[&str] = &[
+    "Navegação",
+    "  j/k ou setas      move a seleção · Home/End vai às pontas",
+    "  clique            seleciona",
+    "",
+    "Lembretes",
+    "  Enter             confirma o selecionado digitando a senha",
+    "  a                 adiciona (texto, quando e intervalo de reaviso)",
+    "  d                 apaga o selecionado depois de confirmar",
+    "",
+    "Quando",
+    "  14:30 · 14h30     hoje, ou amanhã se já passou",
+    "  amanha 9:00       amanhã nesse horário",
+    "  24/12 10:00       nessa data",
+    "  in 20m            daqui a 20 minutos (s, m, h, d)",
+    "  each 3h           a cada 3h; com um horário, o primeiro é nele",
+    "",
+    "Daemon",
+    "  B                 inicia ou para o daemon que manda as notificações",
+    "",
+    "  q sai · ? fecha esta ajuda",
+];
