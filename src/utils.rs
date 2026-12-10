@@ -68,14 +68,14 @@ pub fn log(message: &str) {
     let _ = writeln!(file, "[{now}] {message}");
 }
 
-/// Mostra notificação crítica, substituindo a anterior do mesmo lembrete; devolve o id dela.
-pub fn notify(body: &str, replaces: Option<u32>) -> Option<u32> {
-    let mut command = Command::new("notify-send");
-    command.args(["--app-name", APP_NAME, "--urgency", "critical", "--print-id"]);
-    if let Some(id) = replaces {
-        command.args(["--replace-id", &id.to_string()]);
-    }
-    let output = command.args([NOTIFY_TITLE, body]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+/// Mostra notificação crítica; devolve o id dela.
+pub fn notify(body: &str) -> Option<u32> {
+    let output = Command::new("notify-send")
+        .args(["--app-name", APP_NAME, "--urgency", "critical", "--print-id", NOTIFY_TITLE, body])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
     String::from_utf8_lossy(&output.stdout).trim().parse().ok()
 }
 

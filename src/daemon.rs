@@ -10,7 +10,7 @@ use jiff::Timestamp;
 
 use crate::constants::{APP_NAME, BLOCK_BEGIN, BLOCK_END, DAEMON_GRACE, DAEMON_POLL, PID_FILE, TICK};
 use crate::store;
-use crate::utils::{config_base, current_exe, log, notify, read_if_exists, runtime_dir};
+use crate::utils::{close_notification, config_base, current_exe, log, notify, read_if_exists, runtime_dir};
 
 /// Roda em primeiro plano notificando os lembretes vencidos até ser parado.
 pub fn run() -> Result<()> {
@@ -40,7 +40,9 @@ fn tick() -> Result<()> {
     store::update(|reminders| {
         for reminder in reminders.iter_mut().filter(|r| r.needs_nag(now)) {
             let body = format!("{}\n\nPara parar: {APP_NAME} ack {}", reminder.text, reminder.phrase);
-            reminder.notification = notify(&body, reminder.notification).or(reminder.notification);
+            // Substituir no lugar não reabre o popup; fechar e mandar de novo reabre.
+            close_notification(reminder.notification);
+            reminder.notification = notify(&body);
             reminder.last_nag = Some(now);
             log(&format!("notificou \"{}\"", reminder.text));
         }
