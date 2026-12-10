@@ -21,6 +21,8 @@ pub const BLOCK_END: &str = "<<< premind <<<";
 pub const NOTIFY_TITLE: &str = "⏰ Lembrete";
 /// Som do tema freedesktop tocado a cada aviso.
 pub const NOTIFY_SOUND: &str = "message-new-instant";
+/// Pasta do tema de sons freedesktop, para os tocadores que leem arquivo.
+pub const SOUND_DIR: &str = "/usr/share/sounds/freedesktop/stereo";
 /// Intervalo padrão entre notificações de um lembrete vencido.
 pub const DEFAULT_NAG: &str = "1m";
 /// Intervalo entre as checagens do daemon.

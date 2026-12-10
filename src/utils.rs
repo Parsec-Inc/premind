@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
 
-use crate::constants::{APP_NAME, LOG_FILE, NOTIFY_SOUND, NOTIFY_TITLE};
+use crate::constants::{APP_NAME, LOG_FILE, NOTIFY_SOUND, NOTIFY_TITLE, SOUND_DIR};
 
 /// Diretório XDG base, com fallback relativo ao home.
 fn xdg_base(var: &str, fallback: &str) -> Result<PathBuf> {
@@ -71,7 +71,7 @@ pub fn log(message: &str) {
 /// Mostra notificação crítica com som; devolve o id dela.
 pub fn notify(body: &str) -> Option<u32> {
     // O som sai daqui porque nem todo servidor de notificação toca o próprio.
-    spawn_quiet(Command::new("canberra-gtk-play").args(["--id", NOTIFY_SOUND, "--description", APP_NAME]));
+    play_sound();
     let output = Command::new("notify-send")
         .args(["--app-name", APP_NAME, "--urgency", "critical", "--print-id", NOTIFY_TITLE, body])
         .stdin(Stdio::null())
@@ -92,9 +92,21 @@ pub fn close_notification(id: Option<u32>) {
     );
 }
 
-/// Roda o comando sem esperar nem falhar, recolhendo o processo numa thread.
-fn spawn_quiet(command: &mut Command) {
-    if let Ok(mut child) = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
-        std::thread::spawn(move || child.wait());
-    }
+/// Toca o som do aviso com o primeiro tocador instalado.
+fn play_sound() {
+    let file = format!("{SOUND_DIR}/{NOTIFY_SOUND}.oga");
+    let mut players = [Command::new("canberra-gtk-play"), Command::new("pw-play"), Command::new("paplay")];
+    players[0].args(["--id", NOTIFY_SOUND, "--description", APP_NAME]);
+    players[1].arg(&file);
+    players[2].arg(&file);
+    let _ = players.iter_mut().any(spawn_quiet);
+}
+
+/// Roda o comando sem esperar, recolhendo o processo numa thread; devolve se ele iniciou.
+fn spawn_quiet(command: &mut Command) -> bool {
+    let Ok(mut child) = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+        return false;
+    };
+    std::thread::spawn(move || child.wait());
+    true
 }
