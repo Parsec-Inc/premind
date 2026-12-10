@@ -1,5 +1,6 @@
 mod constants;
 mod daemon;
+mod platform;
 mod store;
 mod tui;
 mod utils;
@@ -116,11 +117,11 @@ fn run() -> Result<()> {
             Ok(())
         }
         Some(Command::Install) => {
-            println!("autostart registrado em {}", daemon::install()?.display());
+            println!("autostart registrado em {}", platform::install()?.display());
             daemon::start()
         }
         Some(Command::Uninstall) => {
-            match daemon::uninstall()? {
+            match platform::uninstall()? {
                 Some(file) => println!("autostart removido de {}", file.display()),
                 None => println!("o autostart não estava registrado"),
             }

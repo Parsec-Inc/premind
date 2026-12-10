@@ -32,7 +32,7 @@ pub struct App {
     pub table: TableState,
     pub modal: Option<Modal>,
     pub status: Option<Status>,
-    pub daemon: Option<i32>,
+    pub daemon: Option<u32>,
     pub quit: bool,
     pub clock: Instant,
     /// Área das linhas da lista, para o clique.

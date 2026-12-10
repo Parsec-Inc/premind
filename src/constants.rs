@@ -10,19 +10,37 @@ pub const STORE_FILE: &str = "reminders.json";
 pub const LOCK_FILE: &str = "reminders.lock";
 /// Arquivo de log dentro do diretório de estado.
 pub const LOG_FILE: &str = "premind.log";
+/// Arquivo que o daemon mantém travado enquanto vive.
+pub const DAEMON_LOCK_FILE: &str = "daemon.lock";
 /// Arquivo com o pid do daemon no diretório de runtime.
 pub const PID_FILE: &str = "daemon.pid";
 /// Marcador de início do bloco de autostart.
+#[cfg(target_os = "linux")]
 pub const BLOCK_BEGIN: &str = ">>> premind >>>";
 /// Marcador de fim do bloco de autostart.
+#[cfg(target_os = "linux")]
 pub const BLOCK_END: &str = "<<< premind <<<";
 
 /// Título das notificações.
 pub const NOTIFY_TITLE: &str = "⏰ Lembrete";
 /// Som do tema freedesktop tocado a cada aviso.
+#[cfg(target_os = "linux")]
 pub const NOTIFY_SOUND: &str = "message-new-instant";
 /// Pasta do tema de sons freedesktop, para os tocadores que leem arquivo.
+#[cfg(target_os = "linux")]
 pub const SOUND_DIR: &str = "/usr/share/sounds/freedesktop/stereo";
+/// Som do macOS tocado a cada aviso.
+#[cfg(target_os = "macos")]
+pub const MAC_SOUND: &str = "Glass";
+/// Rótulo do LaunchAgent do macOS.
+#[cfg(target_os = "macos")]
+pub const LAUNCH_AGENT: &str = "com.parsec-inc.premind";
+/// Chave do registro do Windows com os programas do login.
+#[cfg(windows)]
+pub const WINDOWS_RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+/// Id de aplicativo do PowerShell, usado para mostrar toasts sem instalador.
+#[cfg(windows)]
+pub const POWERSHELL_APP_ID: &str = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe";
 /// Intervalo padrão entre notificações de um lembrete vencido.
 pub const DEFAULT_NAG: &str = "1m";
 /// Intervalo entre as checagens do daemon.

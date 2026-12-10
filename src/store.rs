@@ -1,13 +1,13 @@
 use std::fs::OpenOptions;
 use std::hash::{BuildHasher, RandomState};
-use std::os::fd::AsRawFd;
 
 use anyhow::{Context, Result, bail};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{LOCK_FILE, STORE_FILE, WORDS};
-use crate::utils::{close_notification, read_if_exists, state_dir, write_atomic};
+use crate::platform::{close_notification, state_dir};
+use crate::utils::{read_if_exists, write_atomic};
 use crate::when::{Plan, human};
 
 /// Um lembrete; a senha é a chave dele.
@@ -70,9 +70,7 @@ pub fn update<T>(change: impl FnOnce(&mut Vec<Reminder>) -> Result<T>) -> Result
     std::fs::create_dir_all(&dir)?;
     let lock = OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK_FILE))?;
     // A trava cai sozinha quando `lock` é fechado.
-    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        bail!("falha ao travar {}", dir.join(LOCK_FILE).display());
-    }
+    lock.lock().with_context(|| format!("falha ao travar {}", dir.join(LOCK_FILE).display()))?;
     let mut reminders = load()?;
     let result = change(&mut reminders)?;
     write_atomic(&dir.join(STORE_FILE), &serde_json::to_vec_pretty(&reminders)?)?;
