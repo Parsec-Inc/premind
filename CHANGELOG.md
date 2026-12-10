@@ -1,3 +1,10 @@
+## 0.3.0 (2026-12-10)
+
+### Feat
+
+- daemon sobe sozinho e registra o autostart na primeira execução
+- atualização automática pelas releases do GitHub, igual ao pmog
+
 ## 0.2.0 (2026-12-10)
 
 ### Feat
