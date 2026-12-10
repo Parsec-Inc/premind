@@ -1,3 +1,9 @@
+## 0.3.2 (2026-12-10)
+
+### Fix
+
+- atualização pela TUI pede a senha no terminal normal
+
 ## 0.3.1 (2026-12-10)
 
 ### Fix
