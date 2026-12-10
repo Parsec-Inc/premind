@@ -1,3 +1,9 @@
+## 0.3.1 (2026-12-10)
+
+### Fix
+
+- correções do review do Sourcery
+
 ## 0.3.0 (2026-12-10)
 
 ### Feat
