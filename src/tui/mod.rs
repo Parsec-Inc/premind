@@ -15,6 +15,9 @@ pub fn run() -> Result<()> {
     let result = execute!(std::io::stdout(), EnableMouseCapture).map_err(Into::into).and_then(|_| event_loop(&mut terminal, &mut app));
     let _ = execute!(std::io::stdout(), DisableMouseCapture);
     ratatui::restore();
+    if result.is_ok() && app.restart {
+        crate::update::restart();
+    }
     result
 }
 

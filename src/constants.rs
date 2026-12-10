@@ -41,6 +41,25 @@ pub const WINDOWS_RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersi
 /// Id de aplicativo do PowerShell, usado para mostrar toasts sem instalador.
 #[cfg(windows)]
 pub const POWERSHELL_APP_ID: &str = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe";
+/// Release mais recente no GitHub.
+pub const GITHUB_LATEST_URL: &str = "https://api.github.com/repos/Parsec-Inc/premind/releases/latest";
+/// Cabeçalho Accept da API do GitHub.
+pub const GITHUB_ACCEPT: &str = "Accept: application/vnd.github+json";
+/// User-Agent das consultas de atualização.
+pub const UPDATE_USER_AGENT: &str = "premind-updater";
+/// Tempo máximo de cada download da atualização.
+pub const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
+/// Maior binário aceito numa atualização.
+pub const MAX_UPDATE_BYTES: u64 = 64 * 1024 * 1024;
+/// Intervalo entre as buscas de versão nova pelo daemon.
+pub const UPDATE_CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Prefixo da pasta temporária e do argv0 da troca com privilégio.
+pub const UPDATE_STAGING: &str = "premind-update";
+/// Passos de shell que põem a build nova no lugar do executável.
+#[cfg(unix)]
+pub const ELEVATED_SWAP: &str = r#"install -m 755 "$1" "$2.new" && mv -f "$2.new" "$2""#;
+/// Arquivo com a última versão nova já avisada pelo daemon.
+pub const UPDATE_NOTIFIED_FILE: &str = "update-notified";
 /// Intervalo padrão entre notificações de um lembrete vencido.
 pub const DEFAULT_NAG: &str = "1m";
 /// Intervalo entre as checagens do daemon.
@@ -129,6 +148,7 @@ pub const HELP: &[&str] = &[
     "",
     "Daemon",
     "  B                 inicia ou para o daemon que manda as notificações",
+    "  U                 atualiza quando há versão nova no GitHub",
     "",
     "  q sai · ? fecha esta ajuda",
 ];

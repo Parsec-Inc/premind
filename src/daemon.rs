@@ -4,10 +4,11 @@ use std::time::Instant;
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
 
-use crate::constants::{APP_NAME, DAEMON_GRACE, DAEMON_LOCK_FILE, DAEMON_POLL, PID_FILE, TICK};
-use crate::platform::{close_notification, notify, runtime_dir, spawn_daemon, terminate};
+use crate::constants::{APP_NAME, DAEMON_GRACE, DAEMON_LOCK_FILE, DAEMON_POLL, NOTIFY_TITLE, PID_FILE, TICK, UPDATE_CHECK_EVERY, UPDATE_NOTIFIED_FILE};
+use crate::platform::{close_notification, notify, runtime_dir, spawn_daemon, state_dir, terminate};
 use crate::store;
-use crate::utils::{current_exe, log, write_atomic};
+use crate::update;
+use crate::utils::{current_exe, log, read_if_exists, write_atomic};
 
 /// Roda em primeiro plano notificando os lembretes vencidos até ser parado.
 pub fn run() -> Result<()> {
@@ -23,6 +24,16 @@ pub fn run() -> Result<()> {
     }
     write_atomic(&dir.join(PID_FILE), std::process::id().to_string().as_bytes())?;
     log("daemon iniciado");
+    if update::enabled() {
+        std::thread::spawn(|| {
+            loop {
+                if let Err(err) = announce_update() {
+                    log(&format!("busca de atualização: {err:#}"));
+                }
+                std::thread::sleep(UPDATE_CHECK_EVERY);
+            }
+        });
+    }
     loop {
         if let Err(err) = tick() {
             log(&format!("erro: {err:#}"));
@@ -41,12 +52,24 @@ fn tick() -> Result<()> {
             let body = format!("{}\n\nPara parar: {APP_NAME} ack {}", reminder.text, reminder.phrase);
             // Substituir no lugar não reabre o popup; fechar e mandar de novo reabre.
             close_notification(reminder.notification);
-            reminder.notification = notify(&body);
+            reminder.notification = notify(NOTIFY_TITLE, &body, true);
             reminder.last_nag = Some(now);
             log(&format!("notificou \"{}\"", reminder.text));
         }
         Ok(())
     })
+}
+
+/// Avisa uma vez por versão nova publicada.
+fn announce_update() -> Result<()> {
+    let Some(offer) = update::check()? else { return Ok(()) };
+    let marker = state_dir()?.join(UPDATE_NOTIFIED_FILE);
+    if read_if_exists(&marker)?.as_deref() == Some(offer.version()) {
+        return Ok(());
+    }
+    notify(&format!("premind {} disponível", offer.version()), &format!("Rode `{APP_NAME} update` ou aperte U na TUI."), false);
+    log(&format!("avisou a versão {}", offer.version()));
+    write_atomic(&marker, offer.version().as_bytes())
 }
 
 /// Pid do daemon vivo, sabido pela trava que ele segura.

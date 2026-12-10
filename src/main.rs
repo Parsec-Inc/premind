@@ -3,10 +3,11 @@ mod daemon;
 mod platform;
 mod store;
 mod tui;
+mod update;
 mod utils;
 mod when;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use jiff::Timestamp;
 
@@ -57,6 +58,8 @@ enum Command {
     },
     /// Roda o daemon de notificações em primeiro plano, ou start/stop/status.
     Daemon { action: Option<DaemonAction> },
+    /// Atualiza para a versão mais nova publicada no GitHub.
+    Update,
     /// Inicia o daemon junto com a sessão gráfica.
     Install,
     /// Tira o daemon do autostart.
@@ -78,6 +81,9 @@ fn main() {
 }
 
 fn run() -> Result<()> {
+    // Guarda o caminho do executável antes de qualquer atualização trocá-lo no disco.
+    let _ = utils::current_exe();
+    update::cleanup();
     let cli = Cli::parse_from(with_default_add(std::env::args().collect()));
     match cli.command {
         None => tui::run(),
@@ -114,6 +120,19 @@ fn run() -> Result<()> {
         }
         Some(Command::Daemon { action: Some(DaemonAction::Status) }) => {
             println!("{}", daemon::running().map_or("daemon parado".into(), |pid| format!("daemon ativo (pid {pid})")));
+            Ok(())
+        }
+        Some(Command::Update) => {
+            if !update::enabled() {
+                bail!("esta build não se atualiza sozinha (build de desenvolvimento)");
+            }
+            let Some(offer) = update::check()? else {
+                println!("já está na versão mais nova ({})", update::current());
+                return Ok(());
+            };
+            println!("baixando a {}...", offer.version());
+            update::install(&offer)?;
+            println!("✓ atualizado para {}", offer.version());
             Ok(())
         }
         Some(Command::Install) => {

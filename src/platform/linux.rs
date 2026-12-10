@@ -3,7 +3,9 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
 
-use crate::constants::{APP_NAME, BLOCK_BEGIN, BLOCK_END, NOTIFY_SOUND, NOTIFY_TITLE, SOUND_DIR};
+use premind::manifest::with_suffix;
+
+use crate::constants::{APP_NAME, BLOCK_BEGIN, BLOCK_END, ELEVATED_SWAP, NOTIFY_SOUND, SOUND_DIR, UPDATE_STAGING};
 use crate::utils::{current_exe, home, read_if_exists, spawn_quiet};
 
 /// Diretório XDG base, com fallback relativo ao home.
@@ -29,12 +31,15 @@ pub fn config_base() -> Result<PathBuf> {
     xdg_base("XDG_CONFIG_HOME", ".config")
 }
 
-/// Mostra notificação crítica com som; devolve o id dela.
-pub fn notify(body: &str) -> Option<u32> {
-    // O som sai daqui porque nem todo servidor de notificação toca o próprio.
-    play_sound();
+/// Mostra notificação; a urgente é crítica e toca som. Devolve o id dela.
+pub fn notify(title: &str, body: &str, urgent: bool) -> Option<u32> {
+    if urgent {
+        // O som sai daqui porque nem todo servidor de notificação toca o próprio.
+        play_sound();
+    }
+    let urgency = if urgent { "critical" } else { "normal" };
     let output = Command::new("notify-send")
-        .args(["--app-name", APP_NAME, "--urgency", "critical", "--print-id", NOTIFY_TITLE, body])
+        .args(["--app-name", APP_NAME, "--urgency", urgency, "--print-id", title, body])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -139,9 +144,7 @@ fn write_with_backup(path: &Path, previous: &str, updated: &str) -> Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     if !previous.is_empty() {
-        let mut backup = path.as_os_str().to_owned();
-        backup.push(".premind.bak");
-        std::fs::write(&backup, previous)?;
+        std::fs::write(with_suffix(path, ".premind.bak"), previous)?;
     }
     std::fs::write(path, updated).with_context(|| format!("falha ao gravar {}", path.display()))
 }
@@ -160,6 +163,13 @@ fn strip_block(content: &str, comment: &str) -> String {
         (false, true) => format!("{before}\n"),
         (false, false) => format!("{before}\n\n{after}"),
     }
+}
+
+/// Troca com privilégio pelo polkit, que mostra o pedido de senha do sistema.
+pub fn elevated_swap(binary: &Path, exe: &Path, _staging: &Path) -> std::io::Result<Command> {
+    let mut command = Command::new("pkexec");
+    command.args(["/bin/sh", "-c", ELEVATED_SWAP, UPDATE_STAGING]).args([binary, exe]);
+    Ok(command)
 }
 
 #[cfg(test)]

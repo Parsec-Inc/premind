@@ -51,10 +51,11 @@ msi() {
   light -nologo -spdb -out "dist/premind-$VERSION-x86_64.msi" target/wix/premind.wixobj
 }
 
-# macOS: binário universal (Apple Silicon + Intel). Só roda num Mac: precisa do SDK da Apple.
+# macOS: binário universal (Apple Silicon + Intel). Só roda num Mac: precisa do SDK da Apple. A assinatura sai no Linux.
 macos() {
   [ "$(uname -s)" = Darwin ] || { echo "o binário do macOS só builda num Mac (ou no runner macOS do CI)" >&2; exit 1; }
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
+  export PREMIND_DIST=1
   cargo build --locked --release --target aarch64-apple-darwin
   cargo build --locked --release --target x86_64-apple-darwin
   lipo -create -output "$MACOS_BIN" target/aarch64-apple-darwin/release/premind target/x86_64-apple-darwin/release/premind
