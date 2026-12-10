@@ -91,12 +91,14 @@ pub fn check() -> Result<Option<Offer>> {
     let name = dist_name();
     let url = |wanted: &Path| release.assets.iter().find(|a| Path::new(&a.name) == wanted).map(|a| a.browser_download_url.clone());
     let (Some(binary_url), Some(sig_url)) = (url(Path::new(&name)), url(&sidecar(Path::new(&name)))) else {
-        bail!("a versão {} ainda não tem build assinada para este sistema", release.tag_name);
+        bail!("a versão {:?} ainda não tem build assinada para este sistema", release.tag_name);
     };
     let manifest: Manifest = serde_json::from_slice(&download(&sig_url)?).context("assinatura malformada no GitHub")?;
     if manifest.platform != OS || manifest.version != release.tag_name || manifest.size > MAX_UPDATE_BYTES {
-        bail!("a assinatura da versão {} não confere com a release", release.tag_name);
+        bail!("a assinatura da versão {:?} não confere com a release", release.tag_name);
     }
+    // A versão só é mostrada depois de assinada, nunca direto do GitHub.
+    manifest.authentic(pubkey()).map_err(|e| anyhow!(e))?;
     Ok(Some(Offer { manifest, binary_url }))
 }
 
