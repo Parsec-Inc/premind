@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use premind::manifest::with_suffix;
 
@@ -89,11 +89,17 @@ impl Target {
         }
     }
 
-    fn body(&self, command: &str) -> String {
+    fn body(&self, exe: &str) -> String {
+        // Hyprland passa o comando ao shell; o .desktop tem aspas próprias.
+        let shell = format!("'{}' daemon", exe.replace('\'', r"'\''"));
         match self {
-            Target::HyprLua(_) => format!("hl.on(\"hyprland.start\", function()\n    hl.exec_cmd({command:?})\nend)"),
-            Target::HyprConf(_) => format!("exec-once = {command}"),
-            Target::Desktop(_) => format!("[Desktop Entry]\nType=Application\nName={APP_NAME}\nExec={command}"),
+            Target::HyprLua(_) => format!("hl.on(\"hyprland.start\", function()\n    hl.exec_cmd({shell:?})\nend)"),
+            Target::HyprConf(_) => format!("exec-once = {shell}"),
+            Target::Desktop(_) => {
+                // Escapa para o argumento entre aspas e de novo para o valor do arquivo, como pede a especificação.
+                let quoted = exe.replace('\\', r"\\\\").replace('"', r#"\\""#).replace('`', r"\\`").replace('$', r"\\$").replace('%', "%%");
+                format!("[Desktop Entry]\nType=Application\nName={APP_NAME}\nExec=\"{quoted}\" daemon")
+            }
         }
     }
 }
@@ -120,7 +126,11 @@ pub fn install() -> Result<PathBuf> {
     if !updated.is_empty() {
         updated.push_str("\n\n");
     }
-    let body = target.body(&format!("{} daemon", current_exe()?.display()));
+    let exe = current_exe()?.display().to_string();
+    if exe.contains(['\n', '\r']) {
+        bail!("o caminho do executável tem quebra de linha: {exe:?}");
+    }
+    let body = target.body(&exe);
     updated.push_str(&format!("{comment} {BLOCK_BEGIN}\n{body}\n{comment} {BLOCK_END}\n"));
     write_with_backup(target.file(), &current, &updated)?;
     Ok(target.file().to_path_buf())
@@ -166,15 +176,24 @@ fn strip_block(content: &str, comment: &str) -> String {
 }
 
 /// Troca com privilégio pelo polkit, que mostra o pedido de senha do sistema.
-pub fn elevated_swap(binary: &Path, exe: &Path, _staging: &Path) -> std::io::Result<Command> {
+pub fn elevated_swap(binary: &Path, exe: &Path, sha256: &str) -> Command {
     let mut command = Command::new("pkexec");
-    command.args(["/bin/sh", "-c", ELEVATED_SWAP, UPDATE_STAGING]).args([binary, exe]);
-    Ok(command)
+    command.args(["/bin/sh", "-c", ELEVATED_SWAP, UPDATE_STAGING]).args([binary, exe]).arg(sha256);
+    command
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quotes_exe_for_each_target() {
+        let exe = r#"/opt/my apps/it's "pm"/premind"#;
+        let conf = Target::HyprConf(PathBuf::new()).body(exe);
+        assert_eq!(conf, r#"exec-once = '/opt/my apps/it'\''s "pm"/premind' daemon"#);
+        let desktop = Target::Desktop(PathBuf::new()).body(exe);
+        assert!(desktop.ends_with(r#"Exec="/opt/my apps/it's \\"pm\\"/premind" daemon"#), "{desktop}");
+    }
 
     #[test]
     fn strips_only_our_block() {

@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::env::consts::{EXE_SUFFIX, OS};
 use std::process::{Command, ExitStatus};
 
@@ -91,11 +91,11 @@ pub fn check() -> Result<Option<Offer>> {
     let name = dist_name();
     let url = |wanted: &Path| release.assets.iter().find(|a| Path::new(&a.name) == wanted).map(|a| a.browser_download_url.clone());
     let (Some(binary_url), Some(sig_url)) = (url(Path::new(&name)), url(&sidecar(Path::new(&name)))) else {
-        return Ok(None);
+        bail!("a versão {} ainda não tem build assinada para este sistema", release.tag_name);
     };
     let manifest: Manifest = serde_json::from_slice(&download(&sig_url)?).context("assinatura malformada no GitHub")?;
-    if manifest.platform != OS || parse_version(&manifest.version) <= parse_version(current()) || manifest.size > MAX_UPDATE_BYTES {
-        return Ok(None);
+    if manifest.platform != OS || manifest.version != release.tag_name || manifest.size > MAX_UPDATE_BYTES {
+        bail!("a assinatura da versão {} não confere com a release", release.tag_name);
     }
     Ok(Some(Offer { manifest, binary_url }))
 }
@@ -104,15 +104,22 @@ pub fn check() -> Result<Option<Offer>> {
 pub fn install(offer: &Offer) -> Result<()> {
     let bytes = download(&offer.binary_url)?;
     offer.manifest.verify(pubkey(), &bytes).map_err(|e| anyhow!(e))?;
-    let exe = &current_exe()?;
+    let exe = &real_exe()?;
     match install_direct(exe, &bytes) {
-        Err(err) if err.kind() == io::ErrorKind::PermissionDenied => install_elevated(exe, &bytes)?,
+        Err(err) if err.kind() == io::ErrorKind::PermissionDenied => install_elevated(exe, &bytes, &offer.manifest.sha256)?,
         result => result.with_context(|| format!("não consegui trocar o executável em {}", exe.display()))?,
     }
     if daemon::stop()? {
         daemon::start()?;
     }
     Ok(())
+}
+
+/// Arquivo de verdade por trás do executável, sem links.
+fn real_exe() -> Result<PathBuf> {
+    let exe = current_exe()?;
+    // No Windows o caminho canônico ganharia o prefixo \\?\.
+    Ok(if cfg!(unix) { fs::canonicalize(exe)? } else { exe })
 }
 
 /// Troca o executável por um arquivo novo ao lado.
@@ -124,24 +131,26 @@ fn install_direct(exe: &Path, bytes: &[u8]) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&fresh, fs::Permissions::from_mode(0o755))?;
     }
-    // O Windows não sobrescreve programa rodando, mas deixa renomear.
-    #[cfg(windows)]
-    {
-        let old = with_suffix(exe, ".old");
-        let _ = fs::remove_file(&old);
-        fs::rename(exe, &old)?;
+    if cfg!(unix) {
+        return fs::rename(&fresh, exe);
     }
-    fs::rename(&fresh, exe)
+    // O Windows não sobrescreve programa rodando, mas deixa renomear; se a troca falhar, o antigo volta.
+    let old = with_suffix(exe, ".old");
+    let _ = fs::remove_file(&old);
+    fs::rename(exe, &old)?;
+    fs::rename(&fresh, exe).inspect_err(|_| {
+        let _ = fs::rename(&old, exe);
+    })
 }
 
 /// Prepara a build numa pasta temporária e deixa um ajudante com privilégio colocá-la no lugar.
-fn install_elevated(exe: &Path, bytes: &[u8]) -> Result<()> {
+fn install_elevated(exe: &Path, bytes: &[u8], sha256: &str) -> Result<()> {
     let staging = std::env::temp_dir().join(format!("{UPDATE_STAGING}-{}", std::process::id()));
     let status = (|| -> Result<ExitStatus> {
         fs::create_dir_all(&staging)?;
         let binary = staging.join(APP_NAME);
         fs::write(&binary, bytes)?;
-        elevated_swap(&binary, exe, &staging)?.status().context("não consegui pedir a senha de administrador")
+        elevated_swap(&binary, exe, sha256).status().context("não consegui pedir a senha de administrador")
     })();
     let _ = fs::remove_dir_all(&staging);
     if !status.context("não consegui preparar a atualização")?.success() {
@@ -152,7 +161,7 @@ fn install_elevated(exe: &Path, bytes: &[u8]) -> Result<()> {
 
 /// Apaga o que uma atualização anterior deixou para trás.
 pub fn cleanup() {
-    if let Ok(exe) = current_exe() {
+    if let Ok(exe) = real_exe() {
         let _ = fs::remove_file(with_suffix(&exe, ".old"));
         let _ = fs::remove_file(with_suffix(&exe, ".new"));
     }

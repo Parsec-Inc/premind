@@ -59,12 +59,19 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Sign and package
+      - name: Build signer
+        run: cargo build -q --locked --release --example release
+
+      # só o assinador já compilado vê a chave
+      - name: Sign
         env:
           PREMIND_RELEASE_KEY: ${{ secrets.PREMIND_RELEASE_KEY }}
         run: |
-          ./scripts/with-release-key.sh cargo run -q --release --example release -- sign macos "$VERSION" dist/premind-macos
-          ./scripts/package.sh brew
+          ./scripts/with-release-key.sh ./scripts/sign-dist.sh
+          test -s dist/premind-macos.sig
+
+      - name: Package
+        run: ./scripts/package.sh brew
 
       # SHA256SUMS sobe por último e é refeito sem as linhas do Mac: rodar de novo conserta um upload pela metade
       - name: Upload to the release

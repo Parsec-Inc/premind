@@ -107,13 +107,15 @@ fn draw_modal(frame: &mut Frame, full: Rect, app: &App) {
     let (title, lines, hint): (&str, Vec<Line>, &str) = match modal {
         Modal::Help => ("ajuda", HELP.iter().map(|text| Line::from(*text)).collect(), "qualquer tecla fecha"),
         Modal::Add { fields, focus } => {
-            let lines = ADD_FIELDS
+            let mut lines: Vec<Line> = ADD_FIELDS
                 .iter()
                 .zip(fields)
                 .enumerate()
                 .map(|(index, (label, value))| input_line(label, value, index == *focus))
                 .collect();
-            ("novo lembrete", lines, "ex.: 14:30 · amanha 9:00 · 24/12 10:00 · in 20m · each 3h  ·  Tab troca · Enter salva · Esc cancela")
+            lines.push(Line::default());
+            lines.push(Line::styled("ex.: 14:30 · amanha 9:00 · 24/12 10:00 · in 20m · each 1d 9:00", Style::new().fg(MUTED)));
+            ("novo lembrete", lines, "Tab troca · Enter salva · Esc cancela")
         }
         Modal::Ack { phrase } => {
             let text = app.selected().map_or(String::new(), |r| r.text.clone());
@@ -175,7 +177,7 @@ mod tests {
 
     fn app() -> App {
         let reminder = Reminder {
-            text: "fazer deploy da api do dash".into(),
+            text: "fazer deploy da api".into(),
             phrase: "batata peixe".into(),
             due: Timestamp::now() - SignedDuration::from_mins(5),
             every: Some(SignedDuration::from_hours(3)),
@@ -199,7 +201,7 @@ mod tests {
     fn delete_asks_and_n_cancels() {
         let mut app = app();
         app.on_key(KeyEvent::from(KeyCode::Char('d')));
-        assert!(screen(&mut app).contains("Apagar \"fazer deploy da api do dash\"?"));
+        assert!(screen(&mut app).contains("Apagar \"fazer deploy da api\"?"));
         app.on_key(KeyEvent::from(KeyCode::Char('n')));
         assert!(app.modal.is_none());
         assert_eq!(app.reminders.len(), 1);

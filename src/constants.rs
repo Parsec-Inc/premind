@@ -55,9 +55,12 @@ pub const MAX_UPDATE_BYTES: u64 = 64 * 1024 * 1024;
 pub const UPDATE_CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// Prefixo da pasta temporária e do argv0 da troca com privilégio.
 pub const UPDATE_STAGING: &str = "premind-update";
-/// Passos de shell que põem a build nova no lugar do executável.
+/// Passos de shell que copiam a build para junto do executável, conferem o sha256 lá e trocam.
 #[cfg(unix)]
-pub const ELEVATED_SWAP: &str = r#"install -m 755 "$1" "$2.new" && mv -f "$2.new" "$2""#;
+pub const ELEVATED_SWAP: &str = r#"install -m 755 "$1" "$2.new" || exit 1
+sum=$(sha256sum "$2.new" 2>/dev/null || shasum -a 256 "$2.new")
+[ "${sum%% *}" = "$3" ] || { rm -f "$2.new"; exit 1; }
+mv -f "$2.new" "$2""#;
 /// Marcador de que o autostart automático já foi resolvido.
 pub const AUTOSTART_FILE: &str = "autostart-handled";
 /// Arquivo com a última versão nova já avisada pelo daemon.
@@ -147,6 +150,7 @@ pub const HELP: &[&str] = &[
     "  24/12 10:00       nessa data",
     "  in 20m            daqui a 20 minutos (s, m, h, d)",
     "  each 3h           a cada 3h; com um horário, o primeiro é nele",
+    "  each 1d 9:00      todo dia às 9:00",
     "",
     "Daemon",
     "  B                 inicia ou para o daemon que manda as notificações",

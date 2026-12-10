@@ -2,13 +2,14 @@ use std::fs::OpenOptions;
 use std::hash::{BuildHasher, RandomState};
 
 use anyhow::{Context, Result, bail};
+use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{LOCK_FILE, STORE_FILE, WORDS};
 use crate::platform::{close_notification, state_dir};
 use crate::utils::{read_if_exists, write_atomic};
-use crate::when::{Plan, human};
+use crate::when::{self, Plan, human};
 
 /// Um lembrete; a senha é a chave dele.
 #[derive(Clone, Serialize, Deserialize)]
@@ -103,8 +104,9 @@ pub fn ack(phrase: &str) -> Result<String> {
         let Some(every) = reminder.every else {
             return Ok((reminders.remove(index), true));
         };
+        let tz = TimeZone::system();
         while reminder.due <= now {
-            reminder.due += every;
+            reminder.due = when::advance(reminder.due, every, &tz)?;
         }
         reminder.last_nag = None;
         Ok((reminder.clone(), false))
