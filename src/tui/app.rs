@@ -43,10 +43,9 @@ pub struct App {
     pub rows_area: Rect,
     /// Versão nova publicada, quando houver.
     pub update: Option<Offer>,
-    /// Atualizou e precisa reabrir com o binário novo.
-    pub restart: bool,
+    /// Versão a instalar depois de fechar a interface.
+    pub install: Option<Offer>,
     update_check: Option<Receiver<anyhow::Result<Option<Offer>>>>,
-    update_job: Option<Receiver<anyhow::Result<()>>>,
     loaded_at: Instant,
 }
 
@@ -72,9 +71,8 @@ impl App {
             clock: Instant::now(),
             rows_area: Rect::default(),
             update: None,
-            restart: false,
+            install: None,
             update_check: None,
-            update_job: None,
             loaded_at: Instant::now(),
         }
     }
@@ -95,16 +93,6 @@ impl App {
             // Falha na busca não incomoda: a TUI só mostra quando há versão nova.
             self.update = result.ok().flatten();
         }
-        if let Some(Ok(result)) = self.update_job.as_ref().map(Receiver::try_recv) {
-            self.update_job = None;
-            match result {
-                Ok(()) => {
-                    self.restart = true;
-                    self.quit = true;
-                }
-                Err(err) => self.say(format!("atualização falhou: {err:#}"), BAD),
-            }
-        }
         if self.status.as_ref().is_some_and(|s| s.at.elapsed() >= STATUS_FOR) {
             self.status = None;
         }
@@ -124,7 +112,7 @@ impl App {
         }
     }
 
-    fn say(&mut self, text: String, color: Color) {
+    pub fn say(&mut self, text: String, color: Color) {
         self.status = Some(Status { text, color, at: Instant::now() });
     }
 
@@ -168,7 +156,7 @@ impl App {
             KeyCode::Enter if self.selected().is_some() => self.modal = Some(Modal::Ack { phrase: String::new() }),
             KeyCode::Char('d') | KeyCode::Delete if self.selected().is_some() => self.modal = Some(Modal::Delete),
             KeyCode::Char('B') => self.toggle_daemon(),
-            KeyCode::Char('U') if self.update_job.is_none() => self.modal = self.update.clone().map(Modal::Update),
+            KeyCode::Char('U') => self.modal = self.update.clone().map(Modal::Update),
             _ => {}
         }
     }
@@ -183,8 +171,9 @@ impl App {
             }
             (Modal::Update(_), KeyCode::Char('n')) => None,
             (Modal::Update(offer), KeyCode::Char('s')) => {
-                self.say(format!("baixando a {}...", offer.version()), OK);
-                self.update_job = Some(in_background(move || update::install(&offer)));
+                // Fora da interface, o pedido de senha do sistema aparece no terminal normal.
+                self.install = Some(offer);
+                self.quit = true;
                 None
             }
             (Modal::Add { fields, focus }, KeyCode::Tab | KeyCode::Down) => Some(Modal::Add { fields, focus: (focus + 1) % count }),
