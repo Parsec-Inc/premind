@@ -13,9 +13,14 @@ use crate::daemon;
 use crate::platform::elevated_swap;
 use crate::utils::current_exe;
 
+/// É build de release, publicada pela esteira?
+pub fn release_build() -> bool {
+    option_env!("PREMIND_DIST") == Some("1")
+}
+
 /// Esta build participa das atualizações?
 pub fn enabled() -> bool {
-    option_env!("PREMIND_DIST") == Some("1") && !pubkey().is_empty()
+    release_build() && !pubkey().is_empty()
 }
 
 fn pubkey() -> &'static str {

@@ -58,6 +58,8 @@ pub const UPDATE_STAGING: &str = "premind-update";
 /// Passos de shell que põem a build nova no lugar do executável.
 #[cfg(unix)]
 pub const ELEVATED_SWAP: &str = r#"install -m 755 "$1" "$2.new" && mv -f "$2.new" "$2""#;
+/// Marcador de que o autostart automático já foi resolvido.
+pub const AUTOSTART_FILE: &str = "autostart-handled";
 /// Arquivo com a última versão nova já avisada pelo daemon.
 pub const UPDATE_NOTIFIED_FILE: &str = "update-notified";
 /// Intervalo padrão entre notificações de um lembrete vencido.

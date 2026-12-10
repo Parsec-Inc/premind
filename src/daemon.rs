@@ -1,11 +1,12 @@
 use std::fs::{File, OpenOptions, TryLockError};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
 
-use crate::constants::{APP_NAME, DAEMON_GRACE, DAEMON_LOCK_FILE, DAEMON_POLL, NOTIFY_TITLE, PID_FILE, TICK, UPDATE_CHECK_EVERY, UPDATE_NOTIFIED_FILE};
-use crate::platform::{close_notification, notify, runtime_dir, spawn_daemon, state_dir, terminate};
+use crate::constants::{APP_NAME, AUTOSTART_FILE, DAEMON_GRACE, DAEMON_LOCK_FILE, DAEMON_POLL, NOTIFY_TITLE, PID_FILE, TICK, UPDATE_CHECK_EVERY, UPDATE_NOTIFIED_FILE};
+use crate::platform::{self, close_notification, notify, runtime_dir, spawn_daemon, state_dir, terminate};
 use crate::store;
 use crate::update;
 use crate::utils::{current_exe, log, read_if_exists, write_atomic};
@@ -58,6 +59,43 @@ fn tick() -> Result<()> {
         }
         Ok(())
     })
+}
+
+/// Registra o autostart na primeira vez e sobe o daemon parado.
+pub fn ensure() {
+    // Build de desenvolvimento não registra o próprio caminho no login.
+    if update::release_build()
+        && let Ok(marker) = autostart_marker()
+        && !marker.exists()
+    {
+        match install() {
+            Ok(file) => eprintln!("autostart registrado em {}", file.display()),
+            Err(err) => eprintln!("aviso: não consegui registrar o autostart: {err:#}"),
+        }
+    }
+    if running().is_none()
+        && let Err(err) = current_exe().and_then(|exe| spawn_daemon(&exe))
+    {
+        eprintln!("aviso: não consegui iniciar o daemon, nada será notificado: {err:#}");
+    }
+}
+
+/// Marcador de que o autostart automático já foi resolvido, registrado ou recusado.
+fn autostart_marker() -> Result<PathBuf> {
+    Ok(state_dir()?.join(AUTOSTART_FILE))
+}
+
+/// Registra o autostart.
+pub fn install() -> Result<PathBuf> {
+    let file = platform::install()?;
+    write_atomic(&autostart_marker()?, b"")?;
+    Ok(file)
+}
+
+/// Tira o autostart sem que ele volte sozinho.
+pub fn uninstall() -> Result<Option<PathBuf>> {
+    write_atomic(&autostart_marker()?, b"")?;
+    platform::uninstall()
 }
 
 /// Avisa uma vez por versão nova publicada.
