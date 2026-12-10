@@ -43,16 +43,21 @@ impl Manifest {
         Manifest { platform: platform.into(), version: version.into(), size, sha256, signature: format!("{signature:x}") }
     }
 
-    /// Confere que `bytes` são a build descrita e que a chave `pubkey_hex` assinou.
-    pub fn verify(&self, pubkey_hex: &str, bytes: &[u8]) -> Result<(), String> {
+    /// Confere que a chave `pubkey_hex` assinou esta descrição.
+    pub fn authentic(&self, pubkey_hex: &str) -> Result<(), String> {
         let key: [u8; 32] = hex_decode(pubkey_hex).and_then(|k| k.try_into().ok()).ok_or("chave pública de atualização inválida")?;
         let key = VerifyingKey::from_bytes(&key).map_err(|_| "chave pública de atualização inválida")?;
         let signature: Signature = self.signature.parse().map_err(|_| "assinatura malformada")?;
+        key.verify_strict(Self::message(&self.platform, &self.version, self.size, &self.sha256).as_bytes(), &signature)
+            .map_err(|_| "assinatura inválida: essa build não foi publicada pelo dono da premind".into())
+    }
+
+    /// Confere que `bytes` são a build descrita e que a chave `pubkey_hex` assinou.
+    pub fn verify(&self, pubkey_hex: &str, bytes: &[u8]) -> Result<(), String> {
         if bytes.len() as u64 != self.size || sha256_hex(bytes) != self.sha256 {
             return Err("o arquivo baixado não bate com o anunciado".into());
         }
-        key.verify_strict(Self::message(&self.platform, &self.version, self.size, &self.sha256).as_bytes(), &signature)
-            .map_err(|_| "assinatura inválida: essa build não foi publicada pelo dono da premind".into())
+        self.authentic(pubkey_hex)
     }
 }
 
@@ -79,6 +84,8 @@ mod tests {
         let public = hex_encode(key.verifying_key().as_bytes());
         let manifest = Manifest::sign(&key, "linux", "0.3.0", b"binario");
         assert!(manifest.verify(&public, b"binario").is_ok());
+        assert!(manifest.authentic(&public).is_ok());
+        assert!(Manifest { version: "9.9.9\x1b[2J".into(), ..manifest.clone() }.authentic(&public).is_err());
         assert!(manifest.verify(&public, b"adulterado").is_err());
         assert!(Manifest { version: "9.9.9".into(), ..manifest.clone() }.verify(&public, b"binario").is_err());
         assert!(Manifest::sign(&other, "linux", "0.3.0", b"binario").verify(&public, b"binario").is_err());
